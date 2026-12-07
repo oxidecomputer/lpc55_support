@@ -1,6 +1,5 @@
 use lpc55_areas::DebugSettings;
-use num_traits::ToPrimitive;
-use rsa::{traits::PublicKeyParts, RsaPrivateKey, RsaPublicKey};
+use rsa::{traits::PublicKeyParts, PrivateKey, PublicKey};
 use serde::{Deserialize, Serialize};
 use serde_hex::{SerHex, StrictPfx};
 use sha2::{Digest, Sha256};
@@ -40,7 +39,7 @@ pub struct DebugAuthChallenge {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct DebugCredentialSigningRequest {
-    pub debug_public_key: RsaPublicKey,
+    pub debug_public_key: PublicKey,
     // Serialize as a hex literal with mandatory 0x prefix:
     // 0x000102030405060708090a0b0c0d0e0f
     #[serde(with = "SerHex::<StrictPfx>")]
@@ -52,7 +51,7 @@ pub struct DebugCredentialSigningRequest {
 
 pub fn debug_credential_tbs(
     root_certs: Vec<Certificate>,
-    root_public_key: RsaPublicKey,
+    root_public_key: PublicKey,
     dcsr: DebugCredentialSigningRequest,
 ) -> Result<Vec<u8>, Error> {
     root_certs
@@ -101,12 +100,10 @@ pub fn debug_credential_tbs(
         dc_bytes.extend_from_slice(&root_key_hash(root.as_ref())?);
     }
 
-    dc_bytes.extend_from_slice(&dcsr.debug_public_key.n().to_bytes_be());
+    dc_bytes.extend_from_slice(&crate::cert::to_bytes_be(dcsr.debug_public_key.n()));
     dc_bytes.extend_from_slice(
-        &dcsr
-            .debug_public_key
-            .e()
-            .to_u32()
+        &crate::cert::to_u32(dcsr
+            .debug_public_key.e())
             .ok_or(Error::RsaExponentTooLarge)?
             .to_be_bytes(),
     );
@@ -115,11 +112,9 @@ pub fn debug_credential_tbs(
     dc_bytes.extend_from_slice(&dcsr.vendor_usage.to_le_bytes());
     dc_bytes.extend_from_slice(&u32::from(dcsr.beacon).to_le_bytes());
 
-    dc_bytes.extend_from_slice(&root_public_key.n().to_bytes_be());
+    dc_bytes.extend_from_slice(&crate::cert::to_bytes_be(root_public_key.n()));
     dc_bytes.extend_from_slice(
-        &root_public_key
-            .e()
-            .to_u32()
+        &crate::cert::to_u32(root_public_key.e())
             .ok_or(Error::RsaExponentTooLarge)?
             .to_be_bytes(),
     );
@@ -129,8 +124,8 @@ pub fn debug_credential_tbs(
 
 pub fn debug_credential(
     root_certs: Vec<Certificate>,
-    root_key: &RsaPrivateKey,
-    debug_key: &RsaPublicKey,
+    root_key: &PrivateKey,
+    debug_key: &PublicKey,
     uuid: &[u8; 16],
     vendor_usage: u32,
     debug_settings: DebugSettings,
@@ -165,7 +160,7 @@ pub fn debug_credential(
 
 pub fn debug_auth_response(
     debug_cred: &[u8],
-    debug_key: RsaPrivateKey,
+    debug_key: PrivateKey,
     debug_auth_challenge: DebugAuthChallenge,
     beacon: u16,
 ) -> Result<Vec<u8>, Error> {

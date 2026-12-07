@@ -12,9 +12,9 @@ use lpc55_areas::*;
 use packed_struct::{EnumCatchAll, PackedStruct};
 use rsa::{
     pkcs1v15::{Signature, VerifyingKey},
-    signature::DigestVerifier as _,
+    signature::hazmat::PrehashVerifier as _,
     traits::PublicKeyParts,
-    RsaPublicKey,
+    PublicKey,
 };
 use sha2::{Digest as _, Sha256};
 use std::fmt::Write;
@@ -226,8 +226,8 @@ pub fn print_image(image: &[u8]) -> Result<(), Error> {
                     i + 1,
                     cert_block.header.certificate_count
                 );
-                let subject = &cert.tbs_certificate.subject;
-                let issuer = &cert.tbs_certificate.issuer;
+                let subject = cert.tbs_certificate().subject();
+                let issuer = cert.tbs_certificate().issuer();
                 info!(
                     "    Subject:\n      {}",
                     subject.to_string().replace(", ", "\n      ")
@@ -240,7 +240,7 @@ pub fn print_image(image: &[u8]) -> Result<(), Error> {
                     "    Algorithm:\n   {}",
                     cert::signature_algorithm_name(cert)
                 );
-                info!("    Serial:\n      {}", cert.tbs_certificate.serial_number);
+                info!("    Serial:\n      {}", cert.tbs_certificate().serial_number());
             }
 
             for (i, rot_hash) in cert_block.root_key_table.iter().enumerate() {
@@ -416,8 +416,8 @@ fn check_signed_image(image: &[u8], cmpa: CMPAPage, cfpa: CFPAPage) -> Result<()
 
     let mut sha = sha2::Sha256::new();
     let public_key_rsa = cert::public_key(first_cert)?;
-    sha.update(public_key_rsa.n().to_bytes_be());
-    sha.update(public_key_rsa.e().to_bytes_be());
+    sha.update(crate::cert::to_bytes_be(public_key_rsa.n()));
+    sha.update(crate::cert::to_bytes_be(public_key_rsa.e()));
     let out = sha.finalize().to_vec();
     if let Some((index, _)) = cert_block
         .root_key_table
@@ -449,7 +449,7 @@ fn check_signed_image(image: &[u8], cmpa: CMPAPage, cfpa: CFPAPage) -> Result<()
     let Some(last_cert) = cert_block.certs.last() else {
         return Err(Error::NoSigningCertificate);
     };
-    let last_cert_sn = last_cert.tbs_certificate.serial_number.as_bytes();
+    let last_cert_sn = last_cert.tbs_certificate().serial_number().as_bytes();
     let last_cert_sn_magic = &last_cert_sn[0..2];
     if last_cert_sn_magic != [0x3c, 0xc3] {
         return Err(Error::BadSerialPrefix(
@@ -499,24 +499,24 @@ fn check_plain_image(_image: &[u8]) -> Result<(), Error> {
 
 fn verify_cert_signature(
     cert: &Certificate,
-    public_key: Option<RsaPublicKey>,
+    public_key: Option<PublicKey>,
 ) -> Result<(), Error> {
-    let signature = Signature::try_from(cert.signature.raw_bytes())?;
+    let signature = Signature::try_from(cert.signature().raw_bytes())?;
     let public_key = if let Some(public_key) = public_key {
         public_key
     } else {
         cert::public_key(cert)?
     };
-    let tbs = cert.tbs_certificate.to_der()?;
+    let tbs = cert.tbs_certificate().to_der()?;
     let digest = Sha256::new_with_prefix(tbs);
     verify_signature(public_key, digest, &signature)
 }
 
 fn verify_signature(
-    public_key: RsaPublicKey,
+    public_key: PublicKey,
     digest: Sha256,
     signature: &Signature,
 ) -> Result<(), Error> {
     let verifying_key = VerifyingKey::<Sha256>::new(public_key);
-    Ok(verifying_key.verify_digest(digest, signature)?)
+    Ok(verifying_key.verify_prehash(&digest.finalize(), signature)?)
 }
