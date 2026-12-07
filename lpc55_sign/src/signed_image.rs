@@ -9,7 +9,7 @@ use byteorder::{ByteOrder, LittleEndian};
 use der::Encode as _;
 use lpc55_areas::*;
 use packed_struct::prelude::*;
-use rsa::{pkcs1v15::Signature, traits::PublicKeyParts, RsaPrivateKey};
+use rsa::{pkcs1v15::Signature, traits::PublicKeyParts, PrivateKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::mem::size_of;
@@ -189,7 +189,7 @@ pub fn stamp_image(
     // Total image length includes the length of the eventual signature.
     let leaf = signing_certs.last().unwrap();
     let pub_key = cert::public_key(leaf)?;
-    let sig_len = pub_key.n().bits() / 8;
+    let sig_len = pub_key.n().bit_width() as usize / 8;
     let total_len = signed_len + sig_len;
 
     // Start writing the image header: first the total image length.
@@ -226,7 +226,7 @@ pub fn stamp_image(
 
 /// Decode the private key, sign the stamped image with it,
 /// and append the signature to the image.
-pub fn sign_image(binary: &[u8], private_key: &RsaPrivateKey) -> Result<Vec<u8>, Error> {
+pub fn sign_image(binary: &[u8], private_key: &PrivateKey) -> Result<Vec<u8>, Error> {
     let mut image_hash = Sha256::new();
     image_hash.update(binary);
 
@@ -264,14 +264,14 @@ pub fn root_key_hash(root: Option<&Certificate>) -> Result<Hash, Error> {
         Some(root) => {
             if !cert::uses_supported_signature_algorithm(root) {
                 return Err(Error::UnsupportedCertificateSignatureAlgorithm {
-                    subject: root.tbs_certificate.subject.to_string(),
+                    subject: root.tbs_certificate().subject().to_string(),
                     algorithm: cert::signature_algorithm_name(root),
                 });
             }
             let root_key = cert::public_key(root)?;
             let mut hash = Sha256::new();
-            hash.update(&root_key.n().to_bytes_be());
-            hash.update(&root_key.e().to_bytes_be());
+            hash.update(cert::to_bytes_be(root_key.n()));
+            hash.update(cert::to_bytes_be(root_key.e()));
             Ok(hash.finalize().into())
         }
     }
