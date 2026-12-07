@@ -59,8 +59,7 @@ pub fn read_rsa_private_key(path: &PathBuf) -> Result<PrivateKey, Error> {
             return Err(Error::PemLabel(label.to_string()));
         }
     } else {
-        Ok(PrivateKey::from_pkcs1_der(&bytes)
-            .or_else(|_| PrivateKey::from_pkcs8_der(&bytes))?)
+        Ok(PrivateKey::from_pkcs1_der(&bytes).or_else(|_| PrivateKey::from_pkcs8_der(&bytes))?)
     }
 }
 

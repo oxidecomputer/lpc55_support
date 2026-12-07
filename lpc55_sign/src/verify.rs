@@ -240,7 +240,10 @@ pub fn print_image(image: &[u8]) -> Result<(), Error> {
                     "    Algorithm:\n   {}",
                     cert::signature_algorithm_name(cert)
                 );
-                info!("    Serial:\n      {}", cert.tbs_certificate().serial_number());
+                info!(
+                    "    Serial:\n      {}",
+                    cert.tbs_certificate().serial_number()
+                );
             }
 
             for (i, rot_hash) in cert_block.root_key_table.iter().enumerate() {
@@ -497,10 +500,7 @@ fn check_plain_image(_image: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn verify_cert_signature(
-    cert: &Certificate,
-    public_key: Option<PublicKey>,
-) -> Result<(), Error> {
+fn verify_cert_signature(cert: &Certificate, public_key: Option<PublicKey>) -> Result<(), Error> {
     let signature = Signature::try_from(cert.signature().raw_bytes())?;
     let public_key = if let Some(public_key) = public_key {
         public_key

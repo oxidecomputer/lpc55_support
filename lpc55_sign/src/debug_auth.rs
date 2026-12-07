@@ -102,8 +102,7 @@ pub fn debug_credential_tbs(
 
     dc_bytes.extend_from_slice(&crate::cert::to_bytes_be(dcsr.debug_public_key.n()));
     dc_bytes.extend_from_slice(
-        &crate::cert::to_u32(dcsr
-            .debug_public_key.e())
+        &crate::cert::to_u32(dcsr.debug_public_key.e())
             .ok_or(Error::RsaExponentTooLarge)?
             .to_be_bytes(),
     );
